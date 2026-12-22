@@ -10,13 +10,16 @@ Pod::Spec.new do |s|
 
   s.authors      = package['author']
   s.homepage     = package['repository']['url']
-  s.platforms     = { :ios => "9.0", :visionos => "1.0", :tvos => "10.0"}
+  s.platforms     = { :ios => "15.1" }
 
   s.source       = { :git => "https://github.com/react-native-device-info/react-native-device-info.git", :tag => "v#{s.version}" }
-  s.source_files  = "ios/**/*.{h,m}"
+  s.source_files  = "ios/**/*.{h,m,mm}"
   s.resource_bundles = {
     'RNDeviceInfoPrivacyInfo' => ['ios/PrivacyInfo.xcprivacy'],
   }
+  # 原 @import 依赖模块自动链接，改为 ObjC++ 后显式声明
+  s.frameworks   = 'CoreTelephony', 'DeviceCheck', 'LocalAuthentication', 'WebKit', 'CoreLocation', 'AVFoundation'
 
-  s.dependency 'React-Core'
+  # 新架构：拉取 React-Codegen / RCT-Folly 等依赖，并生成 RNDeviceInfoSpec
+  install_modules_dependencies(s)
 end

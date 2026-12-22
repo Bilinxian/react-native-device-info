@@ -24,6 +24,7 @@ import android.os.StatFs;
 import android.os.BatteryManager;
 import android.os.Debug;
 import android.os.Process;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.InputMethodInfo;
@@ -39,14 +40,12 @@ import androidx.annotation.Nullable;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContext;
-import com.facebook.react.bridge.ReactContextBaseJavaModule;
-import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.Promise;
+import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.WritableNativeArray;
 import com.facebook.react.module.annotations.ReactModule;
-import com.facebook.react.modules.core.DeviceEventManagerModule;
 import com.learnium.RNDeviceInfo.resolver.DeviceIdResolver;
 import com.learnium.RNDeviceInfo.resolver.DeviceTypeResolver;
 
@@ -62,6 +61,9 @@ import java.net.NetworkInterface;
 import java.math.BigInteger;
 import java.util.Locale;
 import java.util.Map;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 
 import javax.annotation.Nonnull;
 
@@ -71,7 +73,7 @@ import static android.os.BatteryManager.BATTERY_STATUS_FULL;
 import static android.provider.Settings.Secure.getString;
 
 @ReactModule(name = RNDeviceModule.NAME)
-public class RNDeviceModule extends ReactContextBaseJavaModule {
+public class RNDeviceModule extends NativeRNDeviceInfoSpec {
   public static final String NAME = "RNDeviceInfo";
   private final DeviceTypeResolver deviceTypeResolver;
   private final DeviceIdResolver deviceIdResolver;
@@ -122,7 +124,12 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
         Boolean powerSaveState = powerState.getBoolean(LOW_POWER_MODE);
 
         if(!mLastBatteryState.equalsIgnoreCase(batteryState) || mLastPowerSaveState != powerSaveState) {
-          sendEvent(getReactApplicationContext(), "RNDeviceInfo_powerStateDidChange", batteryState);
+          WritableMap updatedPowerState = Arguments.createMap();
+          updatedPowerState.putString(BATTERY_STATE, batteryState);
+          updatedPowerState.putDouble(BATTERY_LEVEL, batteryLevel);
+          updatedPowerState.putBoolean(LOW_POWER_MODE, powerSaveState);
+
+          sendEvent(getReactApplicationContext(), "RNDeviceInfo_powerStateDidChange", updatedPowerState);
           mLastBatteryState = batteryState;
           mLastPowerSaveState = powerSaveState;
         }
@@ -188,20 +195,24 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     registerReceiver(getReactApplicationContext(), headphoneBluetoothConnectionReceiver, filter);
   }
 
-  @Override
+  // the upstream method was removed in react-native 0.74
+  // this stub remains for backwards compatibility so that react-native < 0.74
+  // (which will still call onCatalystInstanceDestroy) will continue to function
+  @SuppressWarnings({"deprecation", "removal"})
   public void onCatalystInstanceDestroy() {
+    invalidate();
+  }
+
+  // This should have an `@Override` tag, but the method does not exist until
+  // react-native >= 0.74, which would cause linting errors across versions
+  // once minimum supported react-native here is 0.74+, add the tag
+  public void invalidate() {
     getReactApplicationContext().unregisterReceiver(receiver);
     getReactApplicationContext().unregisterReceiver(headphoneConnectionReceiver);
     getReactApplicationContext().unregisterReceiver(headphoneWiredConnectionReceiver);
     getReactApplicationContext().unregisterReceiver(headphoneBluetoothConnectionReceiver);
   }
 
-
-  @Override
-  @Nonnull
-  public String getName() {
-    return NAME;
-  }
 
   public static SharedPreferences getRNDISharedPreferences(Context context) {
     return context.getSharedPreferences("react-native-device-info", Context.MODE_PRIVATE);
@@ -227,7 +238,7 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
   }
 
   @Override
-  public Map<String, Object> getConstants() {
+  protected Map<String, Object> getTypedExportedConstants() {
     String appVersion, buildNumber, appName;
 
     try {
@@ -258,23 +269,13 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return constants;
   }
 
-  @ReactMethod
-  public void addListener(String eventName) {
-    // Keep: Required for RN built in Event Emitter Calls.
-  }
-
-  @ReactMethod
-  public void removeListeners(Integer count) {
-    // Keep: Required for RN built in Event Emitter Calls.
-  }
-
-  @ReactMethod
+  @Override
   public void isEmulator(Promise p) {
     p.resolve(isEmulatorSync());
   }
 
   @SuppressLint("HardwareIds")
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isEmulatorSync() {
     return Build.FINGERPRINT.startsWith("generic")
             || Build.FINGERPRINT.startsWith("unknown")
@@ -302,12 +303,12 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
             || this.hasKeyboard("memuime"));
   }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  public float getFontScaleSync() { return getReactApplicationContext().getResources().getConfiguration().fontScale; }
-  @ReactMethod
+  @Override
+  public double getFontScaleSync() { return getReactApplicationContext().getResources().getConfiguration().fontScale; }
+  @Override
   public void getFontScale(Promise p) { p.resolve(getFontScaleSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isPinOrFingerprintSetSync() {
     KeyguardManager keyguardManager = (KeyguardManager) getReactApplicationContext().getSystemService(Context.KEYGUARD_SERVICE);
     if (keyguardManager != null) {
@@ -316,10 +317,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     System.err.println("Unable to determine keyguard status. KeyguardManager was null");
     return false;
   }
-  @ReactMethod
+  @Override
   public void isPinOrFingerprintSet(Promise p) { p.resolve(isPinOrFingerprintSetSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   @SuppressWarnings("ConstantConditions")
   public String getIpAddressSync() {
     try {
@@ -336,11 +337,11 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
   }
 
-  @ReactMethod
+  @Override
   public void getIpAddress(Promise p) { p.resolve(getIpAddressSync()); }
 
   @SuppressWarnings("deprecation")
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isCameraPresentSync() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
       CameraManager manager=(CameraManager)getReactApplicationContext().getSystemService(Context.CAMERA_SERVICE);
@@ -353,11 +354,11 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return Camera.getNumberOfCameras()> 0;
     }
   }
-  @ReactMethod
+  @Override
   public void isCameraPresent(Promise p) { p.resolve(isCameraPresentSync()); }
 
   @SuppressLint("HardwareIds")
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getMacAddressSync() {
     WifiInfo wifiInfo = getWifiInfo();
     String macAddress = "";
@@ -399,10 +400,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return macAddress;
   }
 
-  @ReactMethod
+  @Override
   public void getMacAddress(Promise p) { p.resolve(getMacAddressSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getCarrierSync() {
     TelephonyManager telMgr = (TelephonyManager) getReactApplicationContext().getSystemService(Context.TELEPHONY_SERVICE);
     if (telMgr != null) {
@@ -412,10 +413,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return "unknown";
     }
   }
-  @ReactMethod
+  @Override
   public void getCarrier(Promise p) { p.resolve(getCarrierSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getTotalDiskCapacitySync() {
     try {
       StatFs rootDir = new StatFs(Environment.getRootDirectory().getAbsolutePath());
@@ -429,7 +430,7 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return -1;
     }
   }
-  @ReactMethod
+  @Override
   public void getTotalDiskCapacity(Promise p) { p.resolve(getTotalDiskCapacitySync()); }
 
   private BigInteger getDirTotalCapacity(StatFs dir) {
@@ -439,8 +440,8 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return BigInteger.valueOf(blockCount).multiply(BigInteger.valueOf(blockSize));
   }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  public double getFreeDiskStorageSync() {
+  @Override
+  public double getFreeDiskStorageSync(@Nullable String storageType) {
     try {
       StatFs rootDir = new StatFs(Environment.getRootDirectory().getAbsolutePath());
       StatFs dataDir = new StatFs(Environment.getDataDirectory().getAbsolutePath());
@@ -459,8 +460,8 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return -1;
     }
   }
-  @ReactMethod
-  public void getFreeDiskStorage(Promise p) { p.resolve(getFreeDiskStorageSync()); }
+  @Override
+  public void getFreeDiskStorage(@Nullable String storageType, Promise p) { p.resolve(getFreeDiskStorageSync(storageType)); }
 
   private long getTotalAvailableBlocks(StatFs dir, Boolean intApiDeprecated) {
     return (intApiDeprecated ? dir.getAvailableBlocksLong() : dir.getAvailableBlocks());
@@ -471,7 +472,7 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
   }
 
   @Deprecated
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getTotalDiskCapacityOldSync() {
     try {
       StatFs root = new StatFs(Environment.getRootDirectory().getAbsolutePath());
@@ -480,10 +481,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return -1;
     }
   }
-  @ReactMethod
+  @Override
   public void getTotalDiskCapacityOld(Promise p) { p.resolve(getTotalDiskCapacityOldSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getFreeDiskStorageOldSync() {
     try {
       StatFs external = new StatFs(Environment.getExternalStorageDirectory().getAbsolutePath());
@@ -503,10 +504,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return -1;
     }
   }
-  @ReactMethod
+  @Override
   public void getFreeDiskStorageOld(Promise p) { p.resolve(getFreeDiskStorageOldSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isBatteryChargingSync(){
     IntentFilter ifilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
     Intent batteryStatus = getReactApplicationContext().registerReceiver(null, ifilter);
@@ -516,10 +517,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return status == BATTERY_STATUS_CHARGING;
   }
-  @ReactMethod
+  @Override
   public void isBatteryCharging(Promise p) { p.resolve(isBatteryChargingSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getUsedMemorySync() {
     ActivityManager actMgr = (ActivityManager) getReactApplicationContext().getSystemService(ACTIVITY_SERVICE);
     if (actMgr != null) {
@@ -540,19 +541,19 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
   }
 
-  @ReactMethod
+  @Override
   public void getUsedMemory(Promise p) { p.resolve(getUsedMemorySync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableMap getPowerStateSync() {
     Intent intent = getReactApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     return getPowerStateFromIntent(intent);
   }
 
-  @ReactMethod
+  @Override
   public void getPowerState(Promise p) { p.resolve(getPowerStateSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getBatteryLevelSync() {
     Intent intent = getReactApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     WritableMap powerState = getPowerStateFromIntent(intent);
@@ -564,10 +565,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return powerState.getDouble(BATTERY_LEVEL);
   }
 
-  @ReactMethod
+  @Override
   public void getBatteryLevel(Promise p) { p.resolve(getBatteryLevelSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isAirplaneModeSync() {
     boolean isAirplaneMode;
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR1) {
@@ -577,10 +578,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return isAirplaneMode;
   }
-  @ReactMethod
+  @Override
   public void isAirplaneMode(Promise p) { p.resolve(isAirplaneModeSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean hasGmsSync() {
     try {
       Class<?> googleApiAvailability = Class.forName("com.google.android.gms.common.GoogleApiAvailability");
@@ -593,10 +594,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return false;
     }
   }
-  @ReactMethod
+  @Override
   public void hasGms(Promise p) { p.resolve(hasGmsSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean hasHmsSync() {
     try {
       Class<?> huaweiApiAvailability = Class.forName("com.huawei.hms.api.HuaweiApiAvailability");
@@ -609,10 +610,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return false;
     }
   }
-  @ReactMethod
+  @Override
   public void hasHms(Promise p) { p.resolve(hasHmsSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean hasSystemFeatureSync(String feature) {
     if (feature == null || feature.equals("")) {
       return false;
@@ -620,10 +621,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
 
     return getReactApplicationContext().getPackageManager().hasSystemFeature(feature);
   }
-  @ReactMethod
+  @Override
   public void hasSystemFeature(String feature, Promise p) { p.resolve(hasSystemFeatureSync(feature)); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableArray getSystemAvailableFeaturesSync() {
     final FeatureInfo[] featureList = getReactApplicationContext().getPackageManager().getSystemAvailableFeatures();
 
@@ -636,10 +637,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
 
     return promiseArray;
   }
-  @ReactMethod
+  @Override
   public void getSystemAvailableFeatures(Promise p) { p.resolve(getSystemAvailableFeaturesSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isLocationEnabledSync() {
     boolean locationEnabled;
 
@@ -661,34 +662,34 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
 
     return locationEnabled;
   }
-  @ReactMethod
+  @Override
   public void isLocationEnabled(Promise p) { p.resolve(isLocationEnabledSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isHeadphonesConnectedSync() {
     AudioManager audioManager = (AudioManager)getReactApplicationContext().getSystemService(Context.AUDIO_SERVICE);
     return audioManager.isWiredHeadsetOn() || audioManager.isBluetoothA2dpOn();
   }
-  @ReactMethod
+  @Override
   public void isHeadphonesConnected(Promise p) {p.resolve(isHeadphonesConnectedSync());}
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isWiredHeadphonesConnectedSync() {
     AudioManager audioManager = (AudioManager)getReactApplicationContext().getSystemService(Context.AUDIO_SERVICE);
     return audioManager.isWiredHeadsetOn();
   }
-  @ReactMethod
+  @Override
   public void isWiredHeadphonesConnected(Promise p) {p.resolve(isWiredHeadphonesConnectedSync());}
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public boolean isBluetoothHeadphonesConnectedSync() {
     AudioManager audioManager = (AudioManager)getReactApplicationContext().getSystemService(Context.AUDIO_SERVICE);
     return audioManager.isBluetoothA2dpOn();
   }
-  @ReactMethod
+  @Override
   public void isBluetoothHeadphonesConnected(Promise p) {p.resolve(isBluetoothHeadphonesConnectedSync());}
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableMap getAvailableLocationProvidersSync() {
     LocationManager mLocationManager = (LocationManager) getReactApplicationContext().getSystemService(Context.LOCATION_SERVICE);
     WritableMap providersAvailability = Arguments.createMap();
@@ -703,22 +704,22 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
 
     return providersAvailability;
   }
-  @ReactMethod
+  @Override
   public void getAvailableLocationProviders(Promise p) { p.resolve(getAvailableLocationProvidersSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getInstallReferrerSync() {
     SharedPreferences sharedPref = getRNDISharedPreferences(getReactApplicationContext());
     return sharedPref.getString("installReferrer", Build.UNKNOWN);
   }
-  @ReactMethod
+  @Override
   public void getInstallReferrer(Promise p) { p.resolve(getInstallReferrerSync()); }
 
   private PackageInfo getPackageInfo() throws Exception {
     return getReactApplicationContext().getPackageManager().getPackageInfo(getReactApplicationContext().getPackageName(), 0);
   }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getInstallerPackageNameSync() {
     String packageName = getReactApplicationContext().getPackageName();
     String installerPackageName = getReactApplicationContext().getPackageManager().getInstallerPackageName(packageName);
@@ -730,10 +731,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return installerPackageName;
   }
 
-  @ReactMethod
+  @Override
   public void getInstallerPackageName(Promise p) { p.resolve(getInstallerPackageNameSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getFirstInstallTimeSync() {
     try {
       return (double)getPackageInfo().firstInstallTime;
@@ -741,10 +742,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return -1;
     }
   }
-  @ReactMethod
+  @Override
   public void getFirstInstallTime(Promise p) { p.resolve(getFirstInstallTimeSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getLastUpdateTimeSync() {
     try {
       return (double)getPackageInfo().lastUpdateTime;
@@ -752,10 +753,30 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return -1;
     }
   }
-  @ReactMethod
+  @Override
   public void getLastUpdateTime(Promise p) { p.resolve(getLastUpdateTimeSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
+  public double getStartupTimeSync() {
+    if (Build.VERSION.SDK_INT >= 24) {
+      // Get time in milliseconds since unix epoch
+      long currentTime = System.currentTimeMillis();
+      // Get the time when the process started in milliseconds since system boot
+      long processStartTime = Process.getStartUptimeMillis();
+      // Get the milliseconds since system boot time
+      long currentUptime = SystemClock.uptimeMillis();
+      // Calculate the process startup time in milliseconds since unix epoch
+      long startupTime = currentTime - currentUptime + processStartTime;
+      return BigInteger.valueOf(startupTime).doubleValue();
+    }
+
+    return -1;
+  }
+
+  @Override
+  public void getStartupTime(Promise p) { p.resolve(getStartupTimeSync()); }
+
+  @Override
   public String getDeviceNameSync() {
     try {
       if (Build.VERSION.SDK_INT <= 31) {
@@ -776,11 +797,11 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return "unknown";
   }
-  @ReactMethod
+  @Override
   public void getDeviceName(Promise p) { p.resolve(getDeviceNameSync()); }
 
   @SuppressLint({"HardwareIds", "MissingPermission"})
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getSerialNumberSync() {
     try {
       if (Build.VERSION.SDK_INT >= 26) {
@@ -799,99 +820,99 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
 
     return "unknown";
   }
-  @ReactMethod
+  @Override
   public void getSerialNumber(Promise p) { p.resolve(getSerialNumberSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getDeviceSync() {  return Build.DEVICE; }
-  @ReactMethod
+  @Override
   public void getDevice(Promise p) { p.resolve(getDeviceSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getBuildIdSync() { return Build.ID; }
-  @ReactMethod
+  @Override
   public void getBuildId(Promise p) { p.resolve(getBuildIdSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  public int getApiLevelSync() { return Build.VERSION.SDK_INT; }
-  @ReactMethod
+  @Override
+  public double getApiLevelSync() { return Build.VERSION.SDK_INT; }
+  @Override
   public void getApiLevel(Promise p) { p.resolve(getApiLevelSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getBootloaderSync() { return Build.BOOTLOADER; }
-  @ReactMethod
+  @Override
   public void getBootloader(Promise p) { p.resolve(getBootloaderSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getDisplaySync() { return Build.DISPLAY; }
-  @ReactMethod
+  @Override
   public void getDisplay(Promise p) { p.resolve(getDisplaySync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getFingerprintSync() { return Build.FINGERPRINT; }
-  @ReactMethod
+  @Override
   public void getFingerprint(Promise p) { p.resolve(getFingerprintSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getHardwareSync() { return Build.HARDWARE; }
-  @ReactMethod
+  @Override
   public void getHardware(Promise p) { p.resolve(getHardwareSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getHostSync() { return Build.HOST; }
-  @ReactMethod
+  @Override
   public void getHost(Promise p) { p.resolve(getHostSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getProductSync() { return Build.PRODUCT; }
-  @ReactMethod
+  @Override
   public void getProduct(Promise p) { p.resolve(getProductSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getTagsSync() { return Build.TAGS; }
-  @ReactMethod
+  @Override
   public void getTags(Promise p) { p.resolve(getTagsSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getTypeSync() { return Build.TYPE; }
-  @ReactMethod
+  @Override
   public void getType(Promise p) { p.resolve(getTypeSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getSystemManufacturerSync() { return Build.MANUFACTURER; }
-  @ReactMethod
+  @Override
   public void getSystemManufacturer(Promise p) { p.resolve(getSystemManufacturerSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getCodenameSync() { return Build.VERSION.CODENAME; }
-  @ReactMethod
+  @Override
   public void getCodename(Promise p) { p.resolve(getCodenameSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getIncrementalSync() { return Build.VERSION.INCREMENTAL; }
-  @ReactMethod
+  @Override
   public void getIncremental(Promise p) { p.resolve(getIncrementalSync()); }
 
   @SuppressLint("HardwareIds")
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getUniqueIdSync() { return getString(getReactApplicationContext().getContentResolver(), Settings.Secure.ANDROID_ID); }
-  @ReactMethod
+  @Override
   public void getUniqueId(Promise p) {
     p.resolve(getUniqueIdSync());
   }
 
   @SuppressLint("HardwareIds")
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getAndroidIdSync() { return getUniqueIdSync(); }
-  @ReactMethod
+  @Override
   public void getAndroidId(Promise p) { p.resolve(getAndroidIdSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getMaxMemorySync() { return (double)Runtime.getRuntime().maxMemory(); }
-  @ReactMethod
+  @Override
   public void getMaxMemory(Promise p) { p.resolve(getMaxMemorySync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public double getTotalMemorySync() {
     ActivityManager actMgr = (ActivityManager) getReactApplicationContext().getSystemService(ACTIVITY_SERVICE);
     ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
@@ -903,48 +924,48 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return (double)memInfo.totalMem;
   }
-  @ReactMethod
+  @Override
   public void getTotalMemory(Promise p) { p.resolve(getTotalMemorySync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   @SuppressWarnings({"ConstantConditions", "deprecation"})
   public String getInstanceIdSync() {
     return deviceIdResolver.getInstanceIdSync();
   }
-  @ReactMethod
+  @Override
   public void getInstanceId(Promise p) { p.resolve(getInstanceIdSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getBaseOsSync() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       return Build.VERSION.BASE_OS;
     }
     return "unknown";
   }
-  @ReactMethod
+  @Override
   public void getBaseOs(Promise p) { p.resolve(getBaseOsSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getPreviewSdkIntSync() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       return Integer.toString(Build.VERSION.PREVIEW_SDK_INT);
     }
     return "unknown";
   }
-  @ReactMethod
+  @Override
   public void getPreviewSdkInt(Promise p) { p.resolve(getPreviewSdkIntSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getSecurityPatchSync() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       return Build.VERSION.SECURITY_PATCH;
     }
     return "unknown";
   }
-  @ReactMethod
+  @Override
   public void getSecurityPatch(Promise p) { p.resolve(getSecurityPatchSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public String getUserAgentSync() {
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
@@ -956,10 +977,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       return System.getProperty("http.agent");
     }
   }
-  @ReactMethod
+  @Override
   public void getUserAgent(Promise p) { p.resolve(getUserAgentSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableArray getSupportedAbisSync() {
     WritableArray array = new WritableNativeArray();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -971,10 +992,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return array;
   }
-  @ReactMethod
+  @Override
   public void getSupportedAbis(Promise p) { p.resolve(getSupportedAbisSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableArray getSupported32BitAbisSync() {
     WritableArray array = new WritableNativeArray();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -984,10 +1005,10 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return array;
   }
-  @ReactMethod
+  @Override
   public void getSupported32BitAbis(Promise p) { p.resolve(getSupported32BitAbisSync()); }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableArray getSupported64BitAbisSync() {
     WritableArray array = new WritableNativeArray();
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -997,7 +1018,7 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return array;
   }
-  @ReactMethod
+  @Override
   public void getSupported64BitAbis(Promise p) { p.resolve(getSupported64BitAbisSync()); }
 
 
@@ -1037,15 +1058,36 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return powerState;
   }
 
+  // 新架构事件：JS 未订阅前 mEventEmitterCallback 为空，直接丢弃
   private void sendEvent(ReactContext reactContext,
                          String eventName,
                          @Nullable Object data) {
-    reactContext
-            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-            .emit(eventName, data);
+    if (mEventEmitterCallback == null || data == null) {
+      return;
+    }
+    switch (eventName) {
+      case "RNDeviceInfo_powerStateDidChange":
+        emitOnPowerStateDidChange((ReadableMap) data);
+        break;
+      case "RNDeviceInfo_batteryLevelDidChange":
+        emitOnBatteryLevelDidChange((Double) data);
+        break;
+      case "RNDeviceInfo_batteryLevelIsLow":
+        emitOnBatteryLevelIsLow((Double) data);
+        break;
+      case "RNDeviceInfo_headphoneConnectionDidChange":
+        emitOnHeadphoneConnectionDidChange((Boolean) data);
+        break;
+      case "RNDeviceInfo_headphoneWiredConnectionDidChange":
+        emitOnHeadphoneWiredConnectionDidChange((Boolean) data);
+        break;
+      case "RNDeviceInfo_headphoneBluetoothConnectionDidChange":
+        emitOnHeadphoneBluetoothConnectionDidChange((Boolean) data);
+        break;
+    }
   }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
+  @Override
   public WritableArray getSupportedMediaTypeListSync() {
     WritableArray writableArray = new WritableNativeArray();
     for (int i = 0; i < MediaCodecList.getCodecCount(); i++) {
@@ -1059,7 +1101,7 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
 
   }
 
-  @ReactMethod
+  @Override
   public void getSupportedMediaTypeList(Promise promise) {
     promise.resolve(getSupportedMediaTypeListSync());
   }
@@ -1077,8 +1119,8 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     List<InputMethodInfo> inputMethodList = this.inputMethodManager.getEnabledInputMethodList();
     if (inputMethodList != null && !inputMethodList.isEmpty()) {
       for (InputMethodInfo inputMethodInfo : inputMethodList) {
-        String serviceName = inputMethodInfo.getServiceName().toLowerCase();
-        String id = inputMethodInfo.getId().toLowerCase();
+        String serviceName = inputMethodInfo.getServiceName() != null ? inputMethodInfo.getServiceName().toLowerCase() : "";
+        String id = inputMethodInfo.getId() != null ? inputMethodInfo.getId().toLowerCase() : "";
         if (serviceName.contains(name.toLowerCase()) || id.contains(name.toLowerCase())) {
           return true;
         }
@@ -1086,4 +1128,81 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     }
     return false;
   }
+
+  @Override
+  public void getAppSetId(Promise promise) {
+    try {
+      // Optionally load App Set classes via reflection (only when play-services-appset is included)
+      Class<?> appSetClass = Class.forName("com.google.android.gms.appset.AppSet");
+      ClassLoader loader = appSetClass.getClassLoader();
+      Method getClientMethod = appSetClass.getMethod("getClient", Context.class);
+      Object client = getClientMethod.invoke(null, getReactApplicationContext());
+      Method getAppSetIdInfoMethod = client.getClass().getMethod("getAppSetIdInfo");
+      Object task = getAppSetIdInfoMethod.invoke(client);
+
+      Class<?> onSuccessListenerClass =
+          Class.forName("com.google.android.gms.tasks.OnSuccessListener", true, loader);
+      InvocationHandler successHandler =
+          (proxy, method, args) -> {
+            if ("onSuccess".equals(method.getName()) && args != null && args.length == 1) {
+              Object appSetIdInfo = args[0];
+              String id = (String) appSetIdInfo.getClass().getMethod("getId").invoke(appSetIdInfo);
+              Object scopeObj = appSetIdInfo.getClass().getMethod("getScope").invoke(appSetIdInfo);
+              int scope = scopeObj instanceof Number ? ((Number) scopeObj).intValue() : -1;
+              WritableMap result = Arguments.createMap();
+              result.putString("id", id != null ? id : "unknown");
+              result.putInt("scope", scope);
+              promise.resolve(result);
+            }
+            return null;
+          };
+      Object successListener =
+          Proxy.newProxyInstance(loader, new Class<?>[] {onSuccessListenerClass}, successHandler);
+
+      Class<?> onFailureListenerClass =
+          Class.forName("com.google.android.gms.tasks.OnFailureListener", true, loader);
+      InvocationHandler failureHandler =
+          (proxy, method, args) -> {
+            if ("onFailure".equals(method.getName()) && args != null && args.length == 1) {
+              Exception e = (Exception) args[0];
+              System.err.println("RNDI: AppSetId was a failure: " + e);
+              e.printStackTrace(System.err);
+              WritableMap result = Arguments.createMap();
+              result.putString("id", "unknown");
+              result.putInt("scope", -1);
+              promise.resolve(result);
+            }
+            return null;
+          };
+      Object failureListener =
+          Proxy.newProxyInstance(loader, new Class<?>[] {onFailureListenerClass}, failureHandler);
+
+      task.getClass()
+          .getMethod("addOnSuccessListener", onSuccessListenerClass)
+          .invoke(task, successListener);
+      task.getClass()
+          .getMethod("addOnFailureListener", onFailureListenerClass)
+          .invoke(task, failureListener);
+    } catch (Throwable t) {
+      // ClassNotFoundException when play-services-appset not included, or other errors
+      System.err.println("RNDI Exception: " + t);
+      t.printStackTrace(System.err);
+      WritableMap result = Arguments.createMap();
+      result.putString("id", "unknown");
+      result.putInt("scope", -1);
+      promise.resolve(result);
+    }
+  }
+
+  // 以下为 iOS 专用方法，JS 层仅在 iOS 调用，Android 端兜底实现
+  @Override
+  public void getDeviceToken(Promise p) { p.resolve("unknown"); }
+
+  @Override
+  public double getBrightnessSync() { return -1; }
+  @Override
+  public void getBrightness(Promise p) { p.resolve(getBrightnessSync()); }
+
+  @Override
+  public void syncUniqueId(Promise p) { p.resolve(getUniqueIdSync()); }
 }

@@ -1,11 +1,11 @@
 {
   "name": "react-native-device-info",
-  "version": "11.1.0",
+  "version": "15.0.2",
   "description": "Get device information using react-native",
   "react-native": "src/index.ts",
-  "types": "lib/typescript/index.d.ts",
-  "main": "lib/commonjs/index.js",
-  "module": "lib/module/index.js",
+  "types": "src/index.ts",
+  "main": "src/index.ts",
+  "module": "src/index.ts",
   "files": [
     "__tests__/",
     "android/",
@@ -28,18 +28,18 @@
   "scripts": {
     "analyze": "yarn ts-check && yarn flow-check",
     "flow-check": "npx flow-bin check-contents < src/index.js.flow",
-    "ts-check": "npx tsc --noEmit",
+    "ts-check": "npx tsc -p tsconfig.build.json --noEmit",
     "clean": "cd example && npx react-native-clean-project --keep-node-modules --remove-iOS-build --remove-iOS-pods --remove-android-build --clean-android-project --keep-brew --keep-pods && \\rm -fr ios/Pods",
     "dev-sync": "yarn build && cp -r package.json *podspec lib windows android ios src jest example/node_modules/react-native-device-info/",
     "dev-sync-windows": "for %x in (lib windows android src jest) do xcopy \"%x\" .\\example\\node_modules\\react-native-device-info\\%x /S /E /R /H /I /Y",
     "lint": "npx eslint ./ --ignore-pattern example --ignore-pattern node_modules --fix --quiet",
-    "shipit": "yarn clean && semantic-release",
+    "shipit": "yarn clean && release-it",
     "example:install": "yarn && cd example && yarn && cd .. && yarn dev-sync",
     "example:install-windows": "yarn && cd example && yarn && cd .. && yarn dev-sync-windows",
     "example:install:pods": "cd example/ios && pod install",
     "example:android": "cd example && yarn android",
     "example:android:build": "cd example/android && ./gradlew assembleDebug",
-    "example:ios": "cd example && yarn ios --simulator 'iPhone 14'",
+    "example:ios": "cd example && yarn ios --simulator 'iPhone 16'",
     "example:ios:build": "cd example/ios && xcodebuild CC=clang CPLUSPLUS=clang++ LD=clang LDPLUSPLUS=clang++ -workspace example.xcworkspace -configuration Debug -scheme example -sdk iphonesimulator -arch x86_64 ONLY_ACTIVE_ARCH=YES | xcpretty",
     "example:windows": "cd example && yarn windows",
     "example:packager": "cd example && yarn start",
@@ -48,7 +48,9 @@
     "build": "bob build",
     "prepare": "bob build",
     "ci:install": "rm -rf ./node_modules && yarn install --frozen-lockfile",
-    "ci:shipit": "semantic-release"
+    "ci:shipit": "release-it --ci",
+    "docs": "npx typedoc",
+    "docs:serve": "npx http-server docs"
   },
   "lint-staged": {
     "*.ts": [
@@ -94,15 +96,11 @@
     "react-native": "*"
   },
   "devDependencies": {
+    "@jest/globals": "^30.2.0",
     "@react-native-community/eslint-config": "^3.0.1",
-    "@semantic-release/changelog": "^6.0.1",
-    "@semantic-release/commit-analyzer": "^9.0.2",
-    "@semantic-release/git": "^10.0.1",
-    "@semantic-release/github": "^8.0.2",
-    "@semantic-release/npm": "^9.0.1",
-    "@semantic-release/release-notes-generator": "^10.0.3",
+    "@release-it/conventional-changelog": "^10.0.1",
     "@testing-library/react-hooks": "^7.0.2",
-    "@types/jest": "^27.4.1",
+    "@types/jest": "^30.0.0",
     "@types/react": "17.0.39",
     "@types/react-native": "^0.67.2",
     "eslint": "^7",
@@ -116,7 +114,7 @@
     "react-native-builder-bob": "^0.18.2",
     "react-native-windows": "^0.67.3",
     "react-test-renderer": "^17.0.1",
-    "semantic-release": "^19.0.2",
+    "release-it": "^19.0.6",
     "ts-jest": "^27.1.3",
     "typescript": "^4.6.2"
   },
@@ -132,15 +130,29 @@
     "targets": [
       "commonjs",
       "module",
-      "typescript"
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json"
+        }
+      ]
     ]
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "codegenConfig": {
     "name": "RNDeviceInfoSpec",
     "type": "modules",
-    "jsSrcsDir": "src",
+    "jsSrcsDir": "src/internal",
     "android": {
       "javaPackageName": "com.learnium.RNDeviceInfo"
+    },
+    "ios": {
+      "modulesProvider": {
+        "RNDeviceInfo": "RNDeviceInfo"
+      }
     }
   }
 }

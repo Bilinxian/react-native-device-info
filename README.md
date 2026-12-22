@@ -73,7 +73,8 @@ This module defaults to AndroidX you should configure your library versions simi
     googlePlayServicesIidVersion = "17.0.0" // default: "17.0.0" - AndroidX
     //Option 3 (legacy GooglePlay dependency before AndroidX):
     googlePlayServicesIidVersion = "16.0.1"
-
+    // getAppSetId() - optional: set to include play-services-appset (e.g. "16.1.0")
+    // playServicesAppSetVersion = "16.1.0"
 
     //include as needed:
     compileSdkVersion = "28" // default: 28 (28 is required for AndroidX)
@@ -122,6 +123,7 @@ The example app in this repository shows an example usage of every single API, c
 | Method                                                              | Return Type         |  iOS | Android | Windows | Web  | visionOS |
 | ------------------------------------------------------------------- | ------------------- | :--: | :-----: | :-----: | :-:  | :------: |
 | [getAndroidId()](#getandroidid)                                     | `Promise<string>`   |  ❌  |   ✅    |   ❌     | ❌   |   ❌     |
+| [getAppSetId()](#getappsetid)                                       | `Promise<AppSetIdInfo>` |  ❌  |   ✅    |   ❌     | ❌   |   ❌     |
 | [getApiLevel()](#getapilevel)                                       | `Promise<number>`   |  ❌  |   ✅    |   ❌     | ❌   |   ❌     |
 | [getApplicationName()](#getapplicationname)                         | `string`            |  ✅  |   ✅    |   ✅     | ❌   |   ✅     |
 | [getAvailableLocationProviders()](#getAvailableLocationProviders)   | `Promise<Object>`   |  ✅  |   ✅    |   ❌     | ❌   |   ✅     |
@@ -165,6 +167,7 @@ The example app in this repository shows an example usage of every single API, c
 | [getReadableVersion()](#getreadableversion)                         | `string`            |  ✅  |   ✅    |   ✅     | ❌   |   ✅     |
 | [getSerialNumber()](#getserialnumber)                               | `Promise<string>`   |  ❌  |   ✅    |   ✅     | ❌   |   ❌     |
 | [getSecurityPatch()](#getsecuritypatch)                             | `Promise<string>`   |  ❌  |   ✅    |   ❌     | ❌   |   ❌     |
+| [getStartupTime()](#getstartuptime)                                 | `Promise<number>`   |  ✅  |   ✅    |   ❌     | ❌   |   ✅     |
 | [getSystemAvailableFeatures()](#getSystemAvailableFeatures)         | `Promise<string[]>` |  ❌  |   ✅    |   ❌     | ❌   |   ❌     |
 | [getSystemName()](#getsystemname)                                   | `string`            |  ✅  |   ✅    |   ✅     | ❌   |   ✅     |
 | [getSystemVersion()](#getsystemversion)                             | `string`            |  ✅  |   ✅    |   ✅     | ❌   |   ✅     |
@@ -238,6 +241,40 @@ DeviceInfo.getAndroidId().then((androidId) => {
   // androidId here
 });
 ```
+
+---
+
+### getAppSetId()
+
+Gets the App Set ID for Android devices via Google Play services. App Set ID provides a privacy-preserving identifier for correlating usage across apps from the same developer (e.g. analytics, fraud prevention). **Optional**: set `playServicesAppSetVersion` in your app's `android/build.gradle` ext to include the dependency; otherwise returns `{ id: 'unknown', scope: -1 }`.
+
+The returned object contains:
+- `id`: The AppSetId string value (returns "unknown" if not available)
+- `scope`: The scope of the AppSetId (1 = SCOPE_APP, 2 = SCOPE_DEVELOPER, returns -1 if not available)
+
+#### Examples
+
+```js
+DeviceInfo.getAppSetId().then((appSetIdInfo) => {
+  if (appSetIdInfo.id === 'unknown') {
+    console.log('AppSetId not available on this device');
+  } else {
+    console.log('AppSetId:', appSetIdInfo.id);
+    console.log('Scope:', appSetIdInfo.scope); // 1 for app-scoped, 2 for developer-scoped
+  }
+});
+
+// Synchronous version
+const appSetIdInfo = DeviceInfo.getAppSetIdSync();
+if (appSetIdInfo.id === 'unknown') {
+  console.log('AppSetId not available on this device');
+} else {
+  console.log('AppSetId:', appSetIdInfo.id);
+  console.log('Scope:', appSetIdInfo.scope);
+}
+```
+
+**Note**: To use `getAppSetId()` on Android you must add the optional dependency by setting `playServicesAppSetVersion` in your app's `android/build.gradle` ext block (e.g. `playServicesAppSetVersion = "16.1.0"`). If the dependency is not included or the service is unavailable, the function returns `{ id: 'unknown', scope: -1 }`.
 
 ---
 
@@ -527,12 +564,23 @@ DeviceInfo.getFontScale().then((fontScale) => {
 
 Method that gets available storage size, in bytes, taking into account both root and data file systems calculation.
 
+On **iOS**, this method accepts the following optional arguments:
+- `'total'`: Uses `volumeAvailableCapacityKey`
+- `'important'`: Uses `volumeAvailableCapacityForImportantUsageKey`
+- `'opportunistic'`: Uses `volumeAvailableCapacityForOpportunisticUsageKey`
+
+For more details, refer to [Apple Documentation on Checking Volume Storage Capacity](https://developer.apple.com/documentation/foundation/urlresourcekey/checking_volume_storage_capacity).
+
 #### Examples
 
 ```js
 DeviceInfo.getFreeDiskStorage().then((freeDiskStorage) => {
   // Android: 17179869184
   // iOS: 17179869184
+});
+
+DeviceInfo.getFreeDiskStorage('important').then((freeDiskStorage) => {
+  // iOS: 18198219342 (important storage)
 });
 ```
 
@@ -580,7 +628,7 @@ The name of the hardware (from the kernel command line or /proc).
 ```js
 DeviceInfo.getHardware().then(hardware => {
   // "walleye"
-};
+});
 ```
 
 ---
@@ -899,6 +947,21 @@ let systemName = DeviceInfo.getSystemName();
 
 ---
 
+### getStartupTime()
+
+Gets the time at which the current app process was started, in milliseconds.
+
+#### Examples
+
+```js
+DeviceInfo.getStartupTime().then((startupTime) => {
+  // Android: 1517681764528
+  // iOS: 1517681764528
+});
+```
+
+---
+
 ### getSystemVersion()
 
 Gets the device OS version.
@@ -1028,7 +1091,7 @@ DeviceInfo.getUniqueId().then((uniqueId) => {
 
 #### Notes
 
-> - iOS: This is [`IDFV`](https://developer.apple.com/documentation/uikit/uidevice/1620059-identifierforvendor) or a random string if IDFV is unavaliable. Once UID is generated it is stored in iOS Keychain and NSUserDefaults. So it would stay the same even if you delete the app or reset IDFV. You can _carefully_ consider it a persistent, cross-install unique ID. It can be changed only in case someone manually override values in Keychain/NSUserDefaults or if Apple would change Keychain and NSUserDefaults implementations.
+> - iOS: This is [`IDFV`](https://developer.apple.com/documentation/uikit/uidevice/1620059-identifierforvendor) or a random string if IDFV is unavaliable. Once UID is generated it is stored in iOS Keychain and NSUserDefaults. So it would stay the same even if you delete the app or reset IDFV. You can _carefully_ consider it a persistent unique ID. It can be changed only in case someone manually override values in Keychain/NSUserDefaults or if Apple would change Keychain and NSUserDefaults implementations.
 >   Beware: The IDFV is calculated using your bundle identifier and thus will be different in app extensions.
 > - android: Prior to Oreo, this id ([ANDROID_ID](https://developer.android.com/reference/android/provider/Settings.Secure.html#ANDROID_ID)) will always be the same once you set up your phone.
 > - android: [Google Play policy](https://support.google.com/googleplay/android-developer/answer/10144311), see "persistent device identifiers". [Huawei - AppGallery Review Guidelines](https://developer.huawei.com/consumer/en/doc/30202) see "permanent device identifier" and "obtaining user consent".
@@ -1385,8 +1448,7 @@ Returns a list of supported processor architecture version
 
 ```js
 DeviceInfo.supportedAbis().then((abis) => {
-  // [ "arm64 v8", "Intel x86-64h Haswell", "arm64-v8a", "armeabi-v7a", "armeabi", "win_x86", "win_arm", "win_x64" ]
-});
+  // [ "arm64 v8", "Intel x86-64h Haswell", "arm64-v8a", "armeabi-v7a", "armeabi", "win_x86", "win_arm", "win_x64", "win_arm64", "win_x86onarm64" ]});
 ```
 
 ---

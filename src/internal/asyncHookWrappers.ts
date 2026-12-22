@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import { NativeEventEmitter, NativeModules } from 'react-native';
 import type { AsyncHookResult } from './types';
+import { deviceInfoEmitter } from './nativeInterface';
 
 /**
  * simple hook wrapper for async functions for 'on-mount / componentDidMount' that only need to fired once
@@ -26,7 +26,7 @@ export function useOnMount<T>(asyncGetter: () => Promise<T>, initialResult: T): 
   return response;
 }
 
-export const deviceInfoEmitter = new NativeEventEmitter(NativeModules.RNDeviceInfo);
+export { deviceInfoEmitter };
 
 /**
  * simple hook wrapper for handling events
